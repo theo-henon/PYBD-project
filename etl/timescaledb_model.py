@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
- 
+
 import datetime
 import time
 import io
@@ -25,6 +25,7 @@ initial_markets_data = (
     (9, "Australie", "asx", "", "ASX", ""),
     (100, "International", "int", "", "", ""),  # should be last one
 )
+
 
 def _psql_insert_copy(table, conn, keys, data_iter):  # mehod used by df_write
     """
@@ -74,16 +75,17 @@ class TimescaleStockMarketModel:
         self.__port = port or 5432
         self.__password = password or ''
         self.__squash = False
-        self.__engine = sqlalchemy.create_engine(f"timescaledb://{self.__user}:{self.__password}@{self.__host}:{self.__port}/{self.__database}")
+        self.__engine = sqlalchemy.create_engine(
+            f"timescaledb://{self.__user}:{self.__password}@{self.__host}:{self.__port}/{self.__database}")
         # markets
-        self.market_id = {a:i+1 for i,a in enumerate([m[2] for m in initial_markets_data])}
-        self.market_id2sws = {i+1:w for i,w in enumerate([m[4] for m in initial_markets_data])}
-        for i,w in self.market_id2sws.items():
+        self.market_id = {a: i + 1 for i, a in enumerate([m[2] for m in initial_markets_data])}
+        self.market_id2sws = {i + 1: w for i, w in enumerate([m[4] for m in initial_markets_data])}
+        for i, w in self.market_id2sws.items():
             if w == "":
                 self.market_id2sws[i] = None
-        #print(self.market_id2sws)
-        #self.__nf_cid = {}  # cid from netfonds symbol
-        #self.__boursorama_cid = {} 
+        # print(self.market_id2sws)
+        # self.__nf_cid = {}  # cid from netfonds symbol
+        # self.__boursorama_cid = {}
 
         self.logger = mylogging.getLogger(__name__, filename="/tmp/bourse.log")
         self.connection = self._connect_to_database()
@@ -214,7 +216,6 @@ class TimescaleStockMarketModel:
             print(f"Error inserting data: {e}")
             self.connection.rollback()  # Rollback the current transaction
 
-
     def _setup_database(self):
         """Setup the database schema."""
         print("setup des tables de la base")
@@ -254,7 +255,7 @@ class TimescaleStockMarketModel:
                     """
                 )
                 self._create_table(
-                    "stocks", 
+                    "stocks",
                     ''' date TIMESTAMPTZ, 
                         cid SMALLINT, 
                         value FLOAT4, 
@@ -330,9 +331,8 @@ class TimescaleStockMarketModel:
             if self.connection:
                 self.connection.rollback()
 
-
-    def df_write(self, df, table, args=None, commit=False, if_exists="append", 
-                 index=False, index_label=None, chunksize=100, dtype=None, method= _psql_insert_copy):
+    def df_write(self, df, table, args=None, commit=False, if_exists="append",
+                 index=False, index_label=None, chunksize=100, dtype=None, method=_psql_insert_copy):
         """Write a Pandas dataframe to the Postgres SQL database
 
         :param query:
@@ -343,7 +343,7 @@ class TimescaleStockMarketModel:
         self.logger.debug("df_write")
         df.to_sql(
             table,
-            con = self.__engine,
+            con=self.__engine,
             if_exists=if_exists,
             index=index,
             index_label=index_label,
@@ -375,7 +375,7 @@ class TimescaleStockMarketModel:
             if self.connection:
                 self.connection.rollback()
 
-    def df_query(self, query, args=None, index_col=None, coerce_float=True, params=None, 
+    def df_query(self, query, args=None, index_col=None, coerce_float=True, params=None,
                  parse_dates=None, columns=None, chunksize=None, dtype=None):
         '''Returns a Pandas dataframe from a Postgres SQL query
 
@@ -389,9 +389,9 @@ class TimescaleStockMarketModel:
             query = query % args
         self.logger.debug('df_query: %s' % query)
         try:
-            res = pd.read_sql(query, self.__engine, index_col=index_col, coerce_float=coerce_float, 
-                           params=params, parse_dates=parse_dates, columns=columns, 
-                           chunksize=chunksize, dtype=dtype)
+            res = pd.read_sql(query, self.__engine, index_col=index_col, coerce_float=coerce_float,
+                              params=params, parse_dates=parse_dates, columns=columns,
+                              chunksize=chunksize, dtype=dtype)
         except Exception as e:
             self.logger.error(e)
             res = pd.DataFrame()
@@ -403,14 +403,90 @@ class TimescaleStockMarketModel:
         if not self.__squash:
             self.connection.commit()
 
-            
     # getters
-
 
     # setters
 
-
     # bool queries
+    def search_company_id_by_symbol(self, symbol):
+        try:
+            res = self.raw_query(
+                f"SELECT (id) FROM companies WHERE symbol = '{symbol}';"
+            )
+            return res[0][0]
+        except:
+            return 0
+
+    @property
+    def next_cid(self):
+        try:
+            res = self.raw_query("SELECT last_value FROM company_id_seq;")
+            return res[0][0]
+        except:
+            return -1
+
+    def search_company_id(self, name, getmax=1, strict=False):
+        """
+        Try to find the id of a company in our database.
+
+        :param name: name of the company (or part of)
+        :getmax: number of answers wanted
+        :return: the id of the company if known. 0 if unknown.
+
+        >>> db = TimescaleStockMarketModel('bourse', 'ricou', 'localhost', 'monmdp') # doctest: +ELLIPSIS
+        Logs...
+        >>> db.search_company_id("total")
+        892
+        >>> db.search_company_id("A")   # too many
+        0
+        >>> db.search_company_id("Should not exist !!")
+        0
+        """
+        if getmax > 1:
+            res = self.raw_query(
+                "SELECT (id) FROM companies WHERE LOWER(name) LIKE LOWER(%s)",
+                ("%" + name + "%",),
+            )
+        else:
+            res = self.raw_query("SELECT (id) FROM companies WHERE name = %s", (name,))
+            if len(res) == 0 and not strict:
+                res = self.raw_query(
+                    "SELECT (id) FROM companies WHERE LOWER(name) LIKE LOWER(%s)",
+                    (name,),
+                )
+                if len(res) == 0:
+                    res = self.raw_query(
+                        "SELECT (id) FROM companies WHERE name LIKE %s", (name + "%",)
+                    )
+                    if len(res) == 0:
+                        res = self.raw_query(
+                            "SELECT (id) FROM companies WHERE name LIKE %s",
+                            ("%" + name + "%",),
+                        )
+                        if len(res) == 0:
+                            res = self.raw_query(
+                                "SELECT (id) FROM companies WHERE LOWER(name) LIKE LOWER(%s)",
+                                ("%" + name + "%",),
+                            )
+        if len(res) == 1:
+            return res[0][0]
+        elif len(res) > 1 and len(res) < getmax:
+            return [r[0] for r in res]
+        else:
+            return 0
+
+    def is_file_done(self, name):
+        """
+        Check if a file has already been included in the DB
+        """
+        try:
+            # `raw_query` returns [(bool,)] which will always evaluate to True
+            # return the unpacked boolean value, if any
+            return self.raw_query(
+                "SELECT EXISTS ( SELECT 1 FROM file_done WHERE name = '%s' );" % name
+            )[0][0]
+        except:
+            return False
 
 
 # methods to check, update and correct the database
@@ -421,7 +497,8 @@ class TimescaleStockMarketModel:
 
 if __name__ == "__main__":
     import doctest
+
     # timescaleDB shoul run, possibly in Docker
     db = TimescaleStockMarketModel("bourse", "ricou", "localhost", "monmdp")
-    #db = tsdb.TimescaleStockMarketModel('bourse', 'ricou', 'db', 'monmdp') # inside docker
+    # db = tsdb.TimescaleStockMarketModel('bourse', 'ricou', 'db', 'monmdp') # inside docker
     doctest.testmod()
