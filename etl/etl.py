@@ -18,6 +18,10 @@ from functools import partial
 TSDB = tsdb.TimescaleStockMarketModel
 HOME = "/home/bourse/data/"  # we expect subdirectories boursorama and euronext
 etl_logger = getLogger("etl", logging.DEBUG)
+db = tsdb.TimescaleStockMarketModel('bourse', 'ricou', 'db', 'monmdp')  # inside docker
+
+
+# db = tsdb.TimescaleStockMarketModel('bourse', 'ricou', 'localhost', 'monmdp') # outside docker
 
 
 # =================================================
@@ -261,9 +265,6 @@ def store_website(website="boursorama"):
 if __name__ == '__main__':
     print("Go Extract Transform and Load")
     pd.set_option('display.max_columns', None)  # usefull for debugging
-
-    db = tsdb.TimescaleStockMarketModel('bourse', 'ricou', 'db', 'monmdp')  # inside docker
-    # db = tsdb.TimescaleStockMarketModel('bourse', 'ricou', 'localhost', 'monmdp') # outside docker
 
     # _reset_db()
     store_website(website="boursorama")
