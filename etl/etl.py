@@ -1,5 +1,3 @@
-from argparse import ArgumentError
-
 import pandas as pd
 import numpy as np
 import sklearn
@@ -247,7 +245,7 @@ def timer_decorator(func):
 #
 @timer_decorator
 def store_website(website="boursorama"):
-    website_path = os.path.join("data", website)
+    website_path = os.path.join(HOME, website)
     if not os.path.isdir(website_path):
         raise RuntimeError(f"{website_path} is not a directory")
     year_paths = _dirs_get(website_path)
@@ -268,7 +266,7 @@ if __name__ == '__main__':
     # db = tsdb.TimescaleStockMarketModel('bourse', 'ricou', 'localhost', 'monmdp') # outside docker
 
     # _reset_db()
-    store_website()
+    store_website(website="boursorama")
     db.commit()
 
     print("Done Extract Transform and Load")

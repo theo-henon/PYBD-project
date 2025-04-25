@@ -33,7 +33,7 @@ services:
     networks:
       - boursenet
     volumes:
-      - /home/lla/Documents/epita/major/pybd/DATA/data:/home/bourse/data/
+      - /home/lla/Documents/epita/major/pybd/DATA/bourse/data:/home/bourse/data/
 
   dashboard:
     image: my_dashboard
